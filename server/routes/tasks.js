@@ -313,11 +313,11 @@ router.patch('/:id/approve-status', authorize('edit_tasks', 'create_tasks'), asy
         if (!['pending_suspension', 'pending_delay', 'delayed', 'suspended'].includes(task.status)) {
             return res.status(400).json({ success: false, message: 'Task is not pending any approval.' });
         }
-
         let updates = {
             delay_reason: null,
             suspend_reason: null
         };
+
 
         if (action === 'approve') {
             if (task.status === 'pending_suspension') {
@@ -349,10 +349,6 @@ router.patch('/:id/approve-status', authorize('edit_tasks', 'create_tasks'), asy
                 updates.end_date = tomorrowStr;
             }
         }
-
-        const { error } = await supabaseAdmin.from('tasks').update(updates).eq('id', req.params.id);
-        if (error) throw error;
-
         // Add a task note in history for full transparency
         try {
             await supabaseAdmin.from('task_notes').insert({
