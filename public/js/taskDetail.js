@@ -79,45 +79,40 @@ const TaskDetail = {
             </div>` : ''}
         </div>`).join('');
     },
-    renderActions(t) {
-        const el = document.getElementById('taskActions'); let html = '';
-        const user = App.getUser() || {};
-        const roleStr = String(App.getUserRole() || '').toLowerCase();
-        const isAssigned = t.assignedTo?.id === user.id || t.assigned_to === user.id;
-        const isManagement = ['manager', 'admin', 'super_user', 'supervisor', 'it_admin'].includes(roleStr) 
-            || App.isAdmin() || App.isManager() || App.isSuperUser() 
-            || App.hasPermission('edit_tasks') || App.hasPermission('manage_tasks')
-            || roleStr.includes('admin') || roleStr.includes('مدير');
-        
-        const canManageTask = isAssigned || isManagement;
+          let updates = {
+            delay_reason: null,
+            suspend_reason: null
+        };
 
-        if (canManageTask) {
-            var isOverdue = false;
-            if (t.status === 'delayed') isOverdue = true;
-            else if (t.endDate && new Date(t.endDate) < new Date() && t.status === 'in_progress') isOverdue = true;
 
-            if (t.status === 'new' || t.status === 'open') {
-                html += `<button class="btn btn-primary-custom w-100 mb-2" onclick="TaskDetail.changeStatus('in_progress')"><i class="fas fa-play me-1"></i>بدء التنفيذ (Start Task)</button>`;
+        if (action === 'approve') {
+            if (task.status === 'pending_suspension') {
+                updates.status = 'suspended';
+            } else if (task.status === 'suspended') {
+                updates.status = 'in_progress';
             }
-
-            if (isOverdue && !t.delayReason && isAssigned) {
-                html += `<div class="alert alert-danger py-2 small text-center"><i class="fas fa-exclamation-triangle"></i> المهمة متأخرة! يجب تقديم تبرير للمدير.</div>`;
-                html += `<button class="btn btn-danger w-100 mb-2" onclick="TaskDetail.submitDelayJustification()"><i class="fas fa-exclamation-triangle me-1"></i>تقديم تبرير للتأخير</button>`;
+            if (task.status === 'pending_delay' || task.status === 'delayed') {
+                updates.status = 'in_progress';
+                const today = new Date();
+                const tomorrow = new Date(today.getTime() + 86400000);
+                const todayStr = today.toISOString().split('T')[0];
+                const tomorrowStr = tomorrow.toISOString().split('T')[0];
+                const daysToAdd = extraDays ? parseInt(extraDays) : 0;
+                let baseDateStr = (task.end_date && task.end_date > todayStr) ? task.end_date : todayStr;
+                if (daysToAdd > 0) {
+                    updates.work_days = (task.work_days || 0) + daysToAdd;
+                    updates.end_date = calculateEndDate(baseDateStr, daysToAdd).toISOString().split('T')[0];
+                } else if (task.end_date <= todayStr) {
+                    updates.end_date = tomorrowStr;
+                    updates.work_days = (task.work_days || 0) + 1;
+                }
             }
-
-            // ALWAYS allow completing any non-completed task
-            if (t.status !== 'completed' && t.status !== 'archived') {
-                html += `<button class="btn btn-success w-100 mb-2" onclick="TaskDetail.changeStatus('completed')"><i class="fas fa-check me-1"></i>إنجاز المهمة (Complete)</button>`;
-            }
-
-            // ALWAYS allow resuming any suspended, pending, or delayed task
-            if (t.status !== 'in_progress' && t.status !== 'completed' && t.status !== 'archived' && t.status !== 'new') {
-                html += `<button class="btn btn-primary-custom w-100 mb-2" onclick="TaskDetail.changeStatus('in_progress')"><i class="fas fa-play me-1"></i>استئناف المهمة (Resume / إعادة للتنفيذ)</button>`;
-            }
-
-            if (!isOverdue && t.status === 'in_progress') {
-                html += `<button class="btn btn-warning w-100 mb-2" onclick="TaskDetail.changeStatus('pending_suspension')"><i class="fas fa-pause me-1"></i>تعليق (طلب)</button>`;
-                html += `<button class="btn btn-danger w-100 mb-2" onclick="TaskDetail.changeStatus('pending_delay')"><i class="fas fa-exclamation me-1"></i>تأخير (طلب)</button>`;
+        } else if (action === 'reject') {
+            updates.status = 'in_progress';
+            const todayStr = new Date().toISOString().split('T')[0];
+            const tomorrowStr = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+            if (task.end_date <= todayStr) {
+                updates.end_date = tomorrowStr;
             }
         }
 
